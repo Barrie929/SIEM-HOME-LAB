@@ -1,0 +1,9 @@
+``` SIEM-LAB - User Added to Local Administrators
+    MITRE ATT&CK: T1136.001 (Create Account: Local Account), T1098.007 (Additional Local or Domain Groups)
+    Schedule: cron */5 * * * *
+    Time window: -6m@m to -1m@m (non-overlapping 5-minute slices: every event checked exactly once)
+    Trigger: number of results > 0, once | Throttle: none
+    Severity: High ```
+
+index=wineventlog source="WinEventLog:Security" EventCode=4732 Group_Name="Administrators" earliest=-6m@m latest=-1m@m
+| table _time, host, src_user, Group_Name, Security_ID

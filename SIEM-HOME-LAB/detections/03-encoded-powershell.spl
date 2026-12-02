@@ -1,0 +1,14 @@
+``` SIEM-LAB - Encoded PowerShell Command
+    MITRE ATT&CK: T1059.001 (PowerShell), T1027.010 (Command Obfuscation)
+    Schedule: cron */5 * * * *
+    Time window: -6m@m to -1m@m (non-overlapping 5-minute slices)
+    Trigger: number of results > 0, once | Throttle: none
+    Severity: Medium
+    Regex matches -e, -ec, -enc ... -EncodedCommand (any shortened form, any case)
+    followed by a Base64 string of 20+ characters.
+    Tuning list: add known-good parent processes to the NOT ... IN (...) line. ```
+
+index=sysmon EventCode=1 (process_name="powershell.exe" OR process_name="pwsh.exe") earliest=-6m@m latest=-1m@m
+| regex CommandLine="(?i)\s[-/](e|ec|en\w*)\s+[A-Za-z0-9+/=]{20,}"
+| search NOT parent_process_name IN ("splunkd.exe")
+| table _time, host, parent_process_name, process_name, CommandLine

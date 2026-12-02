@@ -1,0 +1,66 @@
+``` Investigation searches used for the incident reports.
+    Run each one separately. Set the time picker to "All time"; each search sets its own range.
+    Adjust the dates to your own lab run. ```
+
+
+``` IR-1: Brute force - full timeline and outcome (failures, success, lockout) ```
+index=wineventlog source="WinEventLog:Security" (EventCode=4625 OR EventCode=4624 OR EventCode=4740) user=labuser earliest="11/30/2026:18:00:00" latest="11/30/2026:19:00:00"
+| eval result=case(EventCode=4625, "FAILED logon", EventCode=4624, "SUCCESSFUL logon", EventCode=4740, "ACCOUNT LOCKED OUT")
+| stats count, min(_time) AS first_seen, max(_time) AS last_seen BY result, EventCode, Logon_Type
+| convert ctime(first_seen) ctime(last_seen)
+
+
+``` IR-2: New admin account - creation and group change ```
+index=wineventlog source="WinEventLog:Security" (EventCode=4720 OR EventCode=4732) earliest="11/30/2026:18:30:00" latest="11/30/2026:19:30:00"
+| eval action=case(EventCode=4720, "User account created", EventCode=4732, "Added to local group")
+| table _time, EventCode, action, src_user, Group_Name, host
+| sort _time
+
+
+``` IR-2: Was the backdoor account ever used? (look for 4624)
+    Note: 4732 identifies the member by SID, not name, so it won't match this text search. ```
+index=wineventlog source="WinEventLog:Security" "svc-update" earliest="11/30/2026:19:00:00"
+| stats count, min(_time) AS first_seen BY EventCode
+| convert ctime(first_seen)
+
+
+``` IR-3: Encoded command (Sysmon) next to the decoded script block (4104) ```
+(index=sysmon EventCode=1 process_name="powershell.exe" CommandLine="*-EncodedCommand*") OR (index=wineventlog source="WinEventLog:Microsoft-Windows-PowerShell/Operational" EventCode=4104 "SIEM lab encoded command test")
+| eval evidence_source=if(index="sysmon", "Sysmon 1 - process created (encoded)", "PowerShell 4104 - script block (decoded)")
+| eval evidence=coalesce(CommandLine, ScriptBlockText, Message)
+| table _time, evidence_source, parent_process_name, process_name, evidence, host
+| sort _time
+
+
+``` IR-3: Follow-on activity - child processes (Sysmon 1) and network connections (Sysmon 3) ```
+index=sysmon (EventCode=1 OR EventCode=3) (process_name="powershell.exe" OR parent_process_name="powershell.exe") earliest="11/30/2026:19:33:00" latest="11/30/2026:19:37:00"
+| table _time, EventCode, parent_process_name, process_name, dest_ip, dest_port
+| sort _time
+
+
+``` IR-4: Defender detection and action ```
+index=wineventlog source="WinEventLog:Microsoft-Windows-Windows Defender/Operational" (EventCode=1116 OR EventCode=1117) earliest="12/01/2026:16:00:00" latest="12/01/2026:18:00:00"
+| rex "(?m)^\s*Name:\s+(?<threat_name>\S+)"
+| rex "(?m)^\s*Path:\s+(?<file_path>[^\r\n]+)"
+| rex "(?m)^\s*Action:\s+(?<action_taken>[^\r\n]+)"
+| rex "(?m)^\s*Detection Source:\s+(?<detection_source>[^\r\n]+)"
+| eval event=case(EventCode=1116, "1116 - Malware detected", EventCode=1117, "1117 - Action taken")
+| table _time, event, threat_name, file_path, detection_source, action_taken, host
+| sort _time
+
+
+``` IR-4: Which process created the file? (Sysmon 11 - file created) ```
+index=sysmon EventCode=11 "eicar-test" earliest="12/01/2026:16:00:00" latest="12/01/2026:18:00:00"
+| table _time, process_name, TargetFilename
+
+
+``` Troubleshooting: did a scheduled alert run, and what did it find? ```
+index=_internal sourcetype=scheduler savedsearch_name="SIEM-LAB*"
+| table _time, savedsearch_name, status, result_count, alert_actions, suppressed
+| sort - _time
+
+
+``` Reporting: permanent record of every alert that fired (Triggered Alerts entries expire after 24h) ```
+index=_audit action="alert_fired" ss_name="SIEM-LAB*"
+| table _time, ss_name, severity
+| sort _time

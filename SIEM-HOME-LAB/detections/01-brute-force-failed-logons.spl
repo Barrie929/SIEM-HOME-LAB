@@ -1,0 +1,10 @@
+``` SIEM-LAB - Brute Force Failed Logons
+    MITRE ATT&CK: T1110.001 (Brute Force: Password Guessing)
+    Schedule: cron */5 * * * *  | Time range: last 15 minutes
+    Trigger: number of results > 0, once | Throttle: 15 minutes, field "user"
+    Severity: Medium ```
+
+index=wineventlog source="WinEventLog:Security" EventCode=4625 earliest=-15m
+| stats count AS failed_attempts, min(_time) AS first_seen, max(_time) AS last_seen, values(Logon_Type) AS logon_type, values(Failure_Reason) AS failure_reason BY user, host
+| where failed_attempts >= 5
+| eval first_seen=strftime(first_seen, "%Y-%m-%d %H:%M:%S"), last_seen=strftime(last_seen, "%Y-%m-%d %H:%M:%S")
