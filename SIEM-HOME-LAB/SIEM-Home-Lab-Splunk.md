@@ -437,23 +437,4 @@ index=wineventlog source="WinEventLog:Security" EventCode=4625 earliest=-7d
 
 ---
 
-## Cleanup and rollback
-
-**Done after the lab:**
-- [x] Deleted `labuser` and `svc-update` (two 4726 events confirmed in Splunk)
-- [x] Deleted the `labuser` profile folder
-- [x] Deleted `C:\SIEM-Lab-Test` (EICAR file already quarantined)
-
-**Full teardown (rollback plan for every change made):**
-
-| Change | Rollback (Admin PowerShell unless noted) |
-|---|---|
-| Audit policy | `auditpol /restore /file:"<backup>.csv"` |
-| Script Block Logging | `Remove-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging" -Recurse` |
-| Event Log Readers membership | `Remove-LocalGroupMember -Group "Event Log Readers" -Member "NT SERVICE\SplunkForwarder"` |
-| Sysmon | `Sysmon64.exe -u` |
-| Universal Forwarder | Settings → Apps → Installed apps → UniversalForwarder → Uninstall |
-| Splunk on Kali | `sudo systemctl stop Splunkd && sudo systemctl disable Splunkd` |
-
----
 
